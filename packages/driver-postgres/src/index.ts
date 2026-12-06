@@ -634,6 +634,14 @@ export function createPgSession(
   let activeHandle: InternalPgQueryHandle | null = null
   const introspect = createPgIntrospector(reserved)
 
+  // The reserved connection serves one open cursor at a time, so anything that
+  // sends a query first closes the previous handle's unfinished cursor.
+  const takeConnection = async (next: InternalPgQueryHandle | null): Promise<void> => {
+    const previous = activeHandle
+    activeHandle = next
+    if (previous && previous !== next) await previous._close()
+  }
+
   return {
     introspect,
     execute(querySql: string, params?: unknown[]): QueryHandle {
@@ -644,11 +652,7 @@ export function createPgSession(
         (conn) => {
           if (conn) pgConnection = conn
         },
-        async (handle) => {
-          const previous = activeHandle
-          activeHandle = handle
-          if (previous && previous !== handle) await previous._close()
-        },
+        takeConnection,
       )
     },
     async cancel(handle: QueryHandle): Promise<void> {
@@ -661,6 +665,7 @@ export function createPgSession(
       explain: {
         label: "Query Plan",
         async run(querySql: string): Promise<unknown> {
+          await takeConnection(null)
           // Use cursor() to force PostgreSQL extended protocol so multi-statement inputs are rejected
           for await (const batch of reserved
             .unsafe("EXPLAIN (FORMAT JSON) " + querySql, [])
@@ -679,6 +684,7 @@ export function createPgSession(
               "EXPLAIN ANALYZE executes the query and is disabled on read-only connections",
             )
           }
+          await takeConnection(null)
           for await (const batch of reserved
             .unsafe("EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) " + querySql, [])
             .cursor(1)) {

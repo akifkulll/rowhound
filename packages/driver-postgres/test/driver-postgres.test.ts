@@ -392,5 +392,26 @@ if (pgUrl) {
       },
       5000,
     )
+
+    test(
+      "closes the unfinished cursor before EXPLAIN runs",
+      async () => {
+        const session = await postgresDriver.connect(parsed.config, parsed.secrets, {
+          readOnly: false,
+        })
+        try {
+          const first = session.execute("SELECT generate_series(1, 10) AS x")
+          expect(await first.fetch(1)).toEqual([[{ kind: "integer", value: 1 }]])
+
+          const plan = await session.extras!.explain!.run("SELECT 1")
+          expect(Array.isArray(plan)).toBe(true)
+
+          await expect(first.fetch(10)).rejects.toMatchObject({ kind: "cancelled" })
+        } finally {
+          await session.close()
+        }
+      },
+      5000,
+    )
   })
 }
