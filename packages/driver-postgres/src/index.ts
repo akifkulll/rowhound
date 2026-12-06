@@ -632,7 +632,6 @@ export function createPgSession(
   // internal `query.connection.status` ('I' | 'T' | 'E'). postgres is pinned to 4.2.0.
   let pgConnection: PgConnectionStatusRef | undefined
   let activeHandle: InternalPgQueryHandle | null = null
-  const introspect = createPgIntrospector(reserved)
 
   // The reserved connection serves one open cursor at a time, so anything that
   // sends a query first closes the previous handle's unfinished cursor.
@@ -640,6 +639,22 @@ export function createPgSession(
     const previous = activeHandle
     activeHandle = next
     if (previous && previous !== next) await previous._close()
+  }
+
+  const pgIntrospector = createPgIntrospector(reserved)
+  const introspect: Introspector = {
+    async schemas() {
+      await takeConnection(null)
+      return pgIntrospector.schemas()
+    },
+    async objects(schema) {
+      await takeConnection(null)
+      return pgIntrospector.objects(schema)
+    },
+    async describe(schema, name) {
+      await takeConnection(null)
+      return pgIntrospector.describe(schema, name)
+    },
   }
 
   return {
@@ -696,6 +711,7 @@ export function createPgSession(
       reservedKeywords: {
         label: "Reserved Keywords",
         async run(): Promise<string[]> {
+          await takeConnection(null)
           return fetchPostgresReservedKeywords(reserved)
         },
       },

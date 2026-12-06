@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { runDriverConformance, type ConformanceFixture } from "@rowhound/driver-api"
+import { runDriverConformance, type ConformanceFixture, type Session } from "@rowhound/driver-api"
 import {
   buildPostgresOptions,
   createPgQueryHandle,
@@ -413,5 +413,33 @@ if (pgUrl) {
       },
       5000,
     )
+
+    const sessionCalls: Array<[string, (s: Session) => Promise<unknown>]> = [
+      ["introspect.schemas", (s) => s.introspect.schemas()],
+      ["introspect.objects", (s) => s.introspect.objects("pg_catalog")],
+      ["introspect.describe", (s) => s.introspect.describe("pg_catalog", "pg_class")],
+      ["reservedKeywords", (s) => s.extras!.reservedKeywords!.run()],
+    ]
+    for (const [name, call] of sessionCalls) {
+      test(
+        `closes the unfinished cursor before ${name} runs`,
+        async () => {
+          const session = await postgresDriver.connect(parsed.config, parsed.secrets, {
+            readOnly: false,
+          })
+          try {
+            const first = session.execute("SELECT generate_series(1, 10) AS x")
+            expect(await first.fetch(1)).toEqual([[{ kind: "integer", value: 1 }]])
+
+            await call(session)
+
+            await expect(first.fetch(10)).rejects.toMatchObject({ kind: "cancelled" })
+          } finally {
+            await session.close()
+          }
+        },
+        5000,
+      )
+    }
   })
 }
