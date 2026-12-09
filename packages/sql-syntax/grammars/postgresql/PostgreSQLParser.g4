@@ -2036,6 +2036,12 @@ createfunc_opt_item
     | TRANSFORM transform_type_list
     | WINDOW
     | common_func_opt_item
+    | sql_body_clause
+    ;
+
+sql_body_clause
+    : RETURN a_expr
+    | BEGIN_P ATOMIC ((stmt | RETURN a_expr) SEMI)* END_P
     ;
 
 //https://www.postgresql.org/docs/9.1/sql-createfunction.html
@@ -2741,6 +2747,7 @@ explainablestmt
     | insertstmt
     | updatestmt
     | deletestmt
+    | mergestmt
     | declarecursorstmt
     | createasstmt
     | creatematviewstmt
@@ -2781,6 +2788,7 @@ preparablestmt
     | insertstmt
     | updatestmt
     | deletestmt
+    | mergestmt
     ;
 
 executestmt
@@ -2856,13 +2864,16 @@ merge_when_clause
         | DELETE_P
         | DO NOTHING
     )
-    | WHEN NOT MATCHED (BY (SOURCE | TARGET))? (AND a_expr)? THEN (
+    | WHEN NOT MATCHED BY SOURCE (AND a_expr)? THEN (
+        UPDATE SET set_clause_list
+        | DELETE_P
+        | DO NOTHING
+    )
+    | WHEN NOT MATCHED (BY TARGET)? (AND a_expr)? THEN (
         INSERT (OPEN_PAREN insert_column_list CLOSE_PAREN)? (OVERRIDING (SYSTEM_P | USER) VALUE_P)? (
             values_clause
             | DEFAULT VALUES
         )
-        | UPDATE SET set_clause_list
-        | DELETE_P
         | DO NOTHING
     )
     ;
@@ -3005,7 +3016,15 @@ cte_list
     ;
 
 common_table_expr
-    : name name_list_? AS materialized_? OPEN_PAREN preparablestmt CLOSE_PAREN
+    : name name_list_? AS materialized_? OPEN_PAREN preparablestmt CLOSE_PAREN cte_search_clause? cte_cycle_clause?
+    ;
+
+cte_search_clause
+    : SEARCH (DEPTH | BREADTH) FIRST_P BY columnlist SET colid
+    ;
+
+cte_cycle_clause
+    : CYCLE columnlist SET colid (TO aexprconst DEFAULT aexprconst)? USING colid
     ;
 
 materialized_
@@ -3125,7 +3144,7 @@ first_or_next
     ;
 
 group_clause
-    : GROUP_P BY group_by_list
+    : GROUP_P BY (ALL | DISTINCT)? group_by_list
 
     ;
 
@@ -3749,6 +3768,7 @@ func_application
 
 func_expr
     : func_application within_group_clause? filter_clause? over_clause?
+    | json_aggregate_func filter_clause? over_clause?
     | func_expr_common_subexpr
     ;
 
@@ -4188,8 +4208,8 @@ json_value_expr:
 		;
 
 json_format_clause:
-			FORMAT_LA JSON ENCODING name
-			| FORMAT_LA JSON
+			FORMAT JSON ENCODING name
+			| FORMAT JSON
 		;
 
 
@@ -4262,13 +4282,13 @@ json_aggregate_func:
 				json_name_and_value
 				json_object_constructor_null_clause?
 				json_key_uniqueness_constraint?
-				json_returning_clause
+				json_returning_clause?
 			')'
 			| JSON_ARRAYAGG '('
 				json_value_expr
 				json_array_aggregate_order_by_clause?
 				json_array_constructor_null_clause?
-				json_returning_clause
+				json_returning_clause?
 			')'
 		;
 
