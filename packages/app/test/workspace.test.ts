@@ -1,6 +1,18 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 import { Database } from "bun:sqlite"
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs"
+import {
+  chmodSync,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { createDriverError, shareWorker, type WorkerLike } from "@rowhound/driver-api"
@@ -676,6 +688,75 @@ describe("saving queries (#61)", () => {
     await workspace.closeTab(workspace.activeTab()!)
     expect(workspace.tabs()).toEqual([])
     expect(readFileSync(savePath, "utf8")).toBe("SELECT 10;")
+  })
+
+  test("asks before replacing an existing file created by appending .sql", async () => {
+    const existing = join(dir, "out", "users.sql")
+    writeFileSync(existing, "PRECIOUS", "utf8")
+    savePath = join(dir, "out", "users")
+
+    await workspace.connect(saved())
+    const tab = workspace.activeTab()!
+    setEditorText("SELECT 1;")
+
+    answer = "Cancel"
+    expect(await workspace.saveQuery()).toBe(false)
+    expect(questions.at(-1)).toMatchObject({
+      message: "users.sql already exists",
+      buttons: ["Replace", "Cancel"],
+    })
+    expect(readFileSync(existing, "utf8")).toBe("PRECIOUS")
+    expect(tab.view().filePath).toBeNull()
+    expect(tab.view().dirty).toBe(true)
+
+    answer = "Replace"
+    expect(await workspace.saveQuery()).toBe(true)
+    expect(readFileSync(existing, "utf8")).toBe("SELECT 1;")
+    expect(tab.view().filePath).toBe(existing)
+    expect(tab.view().dirty).toBe(false)
+
+    // When the dialog itself returned the full .sql path, do not ask a second time.
+    questions = []
+    savePath = existing
+    setEditorText("SELECT 2;")
+    expect(await workspace.saveQuery({ saveAs: true })).toBe(true)
+    expect(questions).toEqual([])
+    expect(readFileSync(existing, "utf8")).toBe("SELECT 2;")
+  })
+
+  test("preserves a symbolic link and updates the file it points to", async () => {
+    const targetDir = join(dir, "real-dir")
+    mkdirSync(targetDir)
+    const realPath = join(targetDir, "real.sql")
+    const linkPath = join(dir, "out", "link.sql")
+    writeFileSync(realPath, "OLD", "utf8")
+    try {
+      symlinkSync(realPath, linkPath)
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "EPERM") return
+      throw error
+    }
+
+    savePath = linkPath
+    await workspace.connect(saved())
+    setEditorText("SELECT 'updated';")
+    expect(await workspace.saveQuery()).toBe(true)
+    expect(lstatSync(linkPath).isSymbolicLink()).toBe(true)
+    expect(readFileSync(realPath, "utf8")).toBe("SELECT 'updated';")
+    expect(workspace.activeTab()!.view().filePath).toBe(linkPath)
+  })
+
+  test.skipIf(process.platform === "win32")("preserves permissions of an existing file", async () => {
+    const privatePath = join(dir, "out", "private.sql")
+    writeFileSync(privatePath, "OLD", "utf8")
+    chmodSync(privatePath, 0o600)
+
+    savePath = privatePath
+    await workspace.connect(saved())
+    setEditorText("SELECT 'secret';")
+    expect(await workspace.saveQuery()).toBe(true)
+    expect(readFileSync(privatePath, "utf8")).toBe("SELECT 'secret';")
+    expect(statSync(privatePath).mode & 0o777).toBe(0o600)
   })
 })
 

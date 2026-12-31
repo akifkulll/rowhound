@@ -1,4 +1,12 @@
-import { renameSync, rmSync, writeFileSync } from "node:fs"
+import {
+  chmodSync,
+  lstatSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs"
 import { dirname, extname, join } from "node:path"
 import { createSignal, type Accessor } from "solid-js"
 import {
@@ -162,11 +170,28 @@ function ensureSqlExtension(filePath: string): string {
   return extname(filePath) === "" ? `${filePath}.sql` : filePath
 }
 
-function writeQueryFile(filePath: string, text: string): void {
-  const tmpPath = join(dirname(filePath), `.rowhound-query.${crypto.randomUUID()}.tmp`)
+function pathExists(filePath: string): boolean {
   try {
-    writeFileSync(tmpPath, text, "utf8")
-    renameSync(tmpPath, filePath)
+    lstatSync(filePath)
+    return true
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return false
+    throw error
+  }
+}
+
+function writeQueryFile(filePath: string, text: string): void {
+  let targetPath = filePath
+  let mode: number | undefined
+  if (pathExists(filePath)) {
+    targetPath = realpathSync(filePath)
+    mode = statSync(targetPath).mode & 0o7777
+  }
+  const tmpPath = join(dirname(targetPath), `.rowhound-query.${crypto.randomUUID()}.tmp`)
+  try {
+    writeFileSync(tmpPath, text, mode !== undefined ? { encoding: "utf8", mode } : "utf8")
+    if (mode !== undefined) chmodSync(tmpPath, mode)
+    renameSync(tmpPath, targetPath)
   } catch (error) {
     rmSync(tmpPath, { force: true })
     throw error
@@ -567,6 +592,15 @@ export function createWorkspace(options: WorkspaceOptions): Workspace {
         const chosen = await options.selectSavePath(suggestedName, initialDirectory)
         if (chosen === null) return false
         destinationPath = ensureSqlExtension(chosen)
+        if (destinationPath !== chosen && pathExists(destinationPath)) {
+          const buttons = ["Replace", "Cancel"]
+          const clicked = await options.ask({
+            message: `${fileNameFromPath(destinationPath)} already exists`,
+            detail: "Replacing it overwrites the existing file.",
+            buttons,
+          })
+          if (buttons[clicked] !== "Replace") return false
+        }
       }
       const text = tab.highlighter.document.text
       writeQueryFile(destinationPath, text)
