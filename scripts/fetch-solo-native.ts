@@ -11,23 +11,23 @@ import { existsSync, readFileSync, writeFileSync, chmodSync } from "node:fs"
 import { createRequire } from "node:module"
 import { dirname, join } from "node:path"
 
-const SOLO_VERSION = "0.6.0"
+const SOLO_VERSION = "0.8.0"
 const RELEASE = `https://github.com/octacity-org/solo/releases/download/v${SOLO_VERSION}`
 
-// SHA-256 digests from the v0.6.0 release assets.
+// SHA-256 digests from the v0.8.0 release assets.
 const DIGESTS: Record<string, string> = {
-  "solo-native.darwin-arm64.node": "49ed0db2983f0117331d43a2727df3ec3a99c4694bdad40e419fcd7615e74c74",
-  "solo-native.darwin-x64.node": "5711702c7e5d38678132658c735391c92b86e2319c179709c1ffc1ccdaab4b64",
-  "solo-native.linux-arm64-gnu.node": "97a8e3e505a1bdd157f622eeff959c9fd01929ed40a9dd6241d8120eaeb457e4",
-  "solo-native.linux-x64-gnu.node": "49d6602eb80a2fdfdec930718033c78b399298c2bd1685cb5e2cc95f86d6acc1",
-  "solo-native.win32-arm64-msvc.node": "19656df3a9981b5c3a52b645a1b4254e558c35990f41c1b520e7fdb8382daa29",
-  "solo-native.win32-x64-msvc.node": "e4e63f20cd3c171dfde67f83dd4653b0c095fff8017d309d81ce0753fa1dcaab",
-  "solo-native-automation.darwin-arm64.node": "e34c226e3bc73f5fb5d327fd53a9418ab41122226e1a2b1b1aa49323054341c0",
-  "solo-native-automation.darwin-x64.node": "97c7438cfdc1eaed622e149836772f7fdded39eca715f364115fcfacf8640be4",
-  "solo-native-automation.linux-arm64-gnu.node": "93bbdb2558979fd6fd3e80d873d21b46fe21b708da66a12d79a773f602dea671",
-  "solo-native-automation.linux-x64-gnu.node": "497e12174e867e26eaba830fb8934e1a03c9627594227c300058d8124ce487f2",
-  "solo-native-automation.win32-arm64-msvc.node": "b59e0c546c8da80db15569027d7dbc9f31c93df3cbafa13b261883d3a2b017ba",
-  "solo-native-automation.win32-x64-msvc.node": "c21b932b8026ee9b14c1bffd7dfa03913a814836c054ba59b651b5792b0bf736",
+  "solo-native.darwin-arm64.node": "7cb382b272ded44640c24fde857739f33a2fe564b2b700f9621545f66ad46600",
+  "solo-native.darwin-x64.node": "8f78ad1b50f5d2f4a2cbceb5d34f15fc7b7ed3156831e924dc66576a9d3aa729",
+  "solo-native.linux-arm64-gnu.node": "588970974f61601a24419b4e1955d50c69cc920382272affd86933df03a98cd7",
+  "solo-native.linux-x64-gnu.node": "9482035f461e2b26e308e8fcfefff9fc3c4834ebbe9b9b845cfae902ebf1d30b",
+  "solo-native.win32-arm64-msvc.node": "dc1ab0c27960ec556518f8c51d2c8cbc7993d7fdf78d9dc1a97385bf1bc8b69e",
+  "solo-native.win32-x64-msvc.node": "cf28aa65ac226fe10b8ae9c4d5d0d54641a017f3730bbaf0e5042ef106344523",
+  "solo-native-automation.darwin-arm64.node": "f37bdc8b025c01fcc5c247dd2add426328d37e6d264992495dc83b0a3f298d53",
+  "solo-native-automation.darwin-x64.node": "aeb6980830013ae2169fde0718695557e7c14c4cd94fd2547c52d17f2dee4ce6",
+  "solo-native-automation.linux-arm64-gnu.node": "9a551339b1aca694627f1f37370e2f6070304a804ae809f9b53622f1da471438",
+  "solo-native-automation.linux-x64-gnu.node": "544382044f98dfbbcb4de6275cb94c125dbd974f2fd087ef56a1df27944c4e71",
+  "solo-native-automation.win32-arm64-msvc.node": "d371e530ad9c7ee206de7ee55b57c147fede46bd199f7494d6115d703e15c2ad",
+  "solo-native-automation.win32-x64-msvc.node": "ff5a4f6059b054f1208d7837a729acd9e17760b2d4f014b5d57ea4e7893a5ba9",
   "solo-context-menu.darwin-arm64": "d2ba3b33fa7e17697797a3fb39222159e9bc5c6a57c672b1fbabae8e58683f69",
   "solo-context-menu.darwin-x64": "d10554fd39a79eda605d96d56ad7124282e7e2cfd2a4030a5b28586eae2321fe",
 }
